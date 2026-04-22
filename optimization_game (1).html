@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Facility Location Game</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #111827; color: #f3f4f6; font-family: system-ui, sans-serif; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+header { background: #1f2937; border-bottom: 1px solid #374151; padding: 8px 16px; display: flex; align-items: center; gap: 12px; flex-shrink: 0; flex-wrap: wrap; }
+header h1 { font-size: 15px; font-weight: 700; color: #60a5fa; white-space: nowrap; }
+label { font-size: 12px; color: #9ca3af; }
+select { background: #374151; border: 1px solid #4b5563; color: #f3f4f6; padding: 4px 8px; border-radius: 6px; font-size: 12px; }
+button { padding: 5px 12px; border-radius: 6px; border: none; font-size: 12px; font-weight: 600; cursor: pointer; }
+.btn-green { background: #10b981; color: #fff; }
+.btn-gray  { background: #374151; color: #f3f4f6; border: 1px solid #4b5563; }
+button:hover { opacity: .85; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.main { display: flex; flex: 1; overflow: hidden; }
+.sidebar { width: 255px; background: #1f2937; border-right: 1px solid #374151; overflow-y: auto; flex-shrink: 0; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+.card { background: #111827; border: 1px solid #374151; border-radius: 8px; padding: 10px; }
+.card-title { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #6b7280; margin-bottom: 8px; }
+.score-big  { font-size: 26px; font-weight: 700; color: #60a5fa; font-variant-numeric: tabular-nums; }
+.score-best { font-size: 20px; font-weight: 700; color: #10b981; }
+.score-note { font-size: 11px; color: #6b7280; margin-top: 3px; }
+.fac-item { display: flex; align-items: center; gap: 8px; padding: 5px 7px; background: #1f2937; border-radius: 6px; margin-bottom: 4px; border: 1px solid #374151; cursor: pointer; }
+.fac-dot  { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; }
+.fac-name { font-size: 12px; font-weight: 600; }
+.fac-sub  { font-size: 11px; color: #9ca3af; }
+.obj-btn  { width: 100%; text-align: left; padding: 6px 8px; border-radius: 6px; border: 1px solid #374151; background: #1f2937; color: #9ca3af; font-size: 11px; margin-bottom: 4px; cursor: pointer; line-height: 1.4; }
+.obj-btn.active { border-color: #3b82f6; color: #93c5fd; background: rgba(59,130,246,.1); }
+.note  { font-size: 11px; color: #6b7280; line-height: 1.5; }
+.warn  { background: rgba(239,68,68,.1); border: 1px solid rgba(239,68,68,.3); color: #f87171; border-radius: 6px; padding: 5px 8px; font-size: 11px; margin-top: 6px; display: none; }
+.cap-row { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.cap-row label { min-width: 22px; font-size: 12px; font-weight: 600; }
+.cap-row input { flex: 1; background: #374151; border: 1px solid #4b5563; color: #f3f4f6; padding: 3px 6px; border-radius: 5px; font-size: 12px; }
+.canvas-area { flex: 1; display: flex; align-items: center; justify-content: center; padding: 12px; overflow: hidden; background: #0d1117; }
+canvas { display: block; cursor: crosshair; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>&#9670; Facility Location Game</h1>
+  <label>Scenario</label>
+  <select id="selScenario">
+    <option value="0">Scenario 1</option>
+    <option value="1">Scenario 2</option>
+    <option value="2">Scenario 3</option>
+  </select>
+  <label>Facilities</label>
+  <select id="selFac">
+    <option value="1">1 Facility</option>
+    <option value="2">2 Facilities</option>
+    <option value="3">3 Facilities</option>
+  </select>
+  <button class="btn-green" id="btnOpt">&#9889; Find Optimal</button>
+  <button class="btn-gray"  id="btnReset">&#8635; Reset</button>
+</header>
+
+<div class="main">
+  <div class="sidebar">
+
+    <div class="card">
+      <div class="card-title">Objective</div>
+      <button class="obj-btn active" data-obj="wdist">
+        <strong>Weighted Distance</strong><br>
+        Minimize total demand x distance. Reduces average service cost.
+      </button>
+      <button class="obj-btn" data-obj="minimax">
+        <strong>Minimax</strong><br>
+        Minimize worst-case weighted distance. Protects the hardest-to-serve point.
+      </button>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Current Score</div>
+      <div class="score-big" id="scoreVal">—</div>
+      <div class="score-note" id="scoreNote"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Best This Session</div>
+      <div class="score-best" id="bestVal">—</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Facilities</div>
+      <div id="facList"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Capacity (0 = unlimited)</div>
+      <div id="capInputs"></div>
+      <div class="note">Demand routed to nearest facility with remaining capacity. Unserved points shown in grey.</div>
+      <div class="warn" id="capWarn">&#9888; Some points cannot be served</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Instructions</div>
+      <div class="note">
+        <b>Drag</b> a facility on the grid to move it.<br>
+        <b>Click</b> anywhere to move the selected facility.<br>
+        Click a facility name to select it.<br>
+        Use <b>Find Optimal</b> to see the best solution.
+      </div>
+    </div>
+
+  </div>
+
+  <div class="canvas-area">
+    <canvas id="gc"></canvas>
+  </div>
+</div>
+
+<script>
+var SCENARIOS = [
+[{x:46,y:40,d:7},{x:35,y:8,d:9},{x:28,y:46,d:1},{x:39,y:2,d:6},{x:30,y:28,d:3},{x:39,y:3,d:9},{x:37,y:6,d:6},{x:44,y:4,d:3},{x:43,y:22,d:9},{x:49,y:5,d:4},{x:30,y:42,d:5},{x:10,y:50,d:3},{x:21,y:41,d:2},{x:28,y:2,d:8},{x:26,y:30,d:9},{x:36,y:7,d:5},{x:46,y:38,d:9},{x:29,y:31,d:2},{x:1,y:31,d:5},{x:9,y:35,d:3},{x:9,y:48,d:9},{x:20,y:10,d:8},{x:33,y:30,d:4},{x:10,y:42,d:5},{x:37,y:11,d:7},{x:2,y:10,d:5},{x:5,y:19,d:1},{x:11,y:11,d:5},{x:38,y:11,d:9},{x:48,y:15,d:2},{x:1,y:17,d:8},{x:14,y:47,d:5},{x:37,y:28,d:8},{x:34,y:14,d:6},{x:31,y:29,d:4},{x:31,y:35,d:4},{x:41,y:10,d:5},{x:32,y:28,d:2},{x:29,y:13,d:4},{x:2,y:25,d:3},{x:4,y:34,d:3},{x:5,y:23,d:4},{x:10,y:13,d:2},{x:45,y:6,d:2},{x:48,y:47,d:9},{x:40,y:36,d:8},{x:4,y:34,d:1},{x:48,y:42,d:2},{x:12,y:12,d:5},{x:28,y:10,d:8},{x:21,y:20,d:8},{x:39,y:0,d:3},{x:50,y:28,d:8},{x:29,y:1,d:7},{x:10,y:24,d:7},{x:18,y:8,d:4},{x:19,y:48,d:3},{x:6,y:38,d:5},{x:48,y:30,d:7},{x:25,y:8,d:2},{x:30,y:6,d:3},{x:5,y:31,d:7},{x:21,y:24,d:2},{x:34,y:12,d:1},{x:1,y:28,d:4},{x:21,y:3,d:5},{x:25,y:46,d:3},{x:21,y:45,d:6},{x:9,y:10,d:5},{x:38,y:43,d:8},{x:23,y:40,d:8},{x:0,y:19,d:9},{x:28,y:10,d:2},{x:29,y:1,d:6},{x:11,y:16,d:9},{x:31,y:41,d:2},{x:19,y:48,d:3},{x:41,y:25,d:7},{x:47,y:23,d:8},{x:23,y:48,d:8},{x:12,y:33,d:7},{x:49,y:30,d:8},{x:46,y:2,d:9},{x:44,y:17,d:4},{x:21,y:8,d:3},{x:33,y:0,d:8},{x:28,y:26,d:9},{x:23,y:47,d:5},{x:2,y:42,d:5},{x:30,y:25,d:9},{x:6,y:26,d:8},{x:29,y:44,d:9},{x:12,y:23,d:4},{x:2,y:48,d:4},{x:28,y:5,d:7},{x:22,y:39,d:4},{x:45,y:28,d:1},{x:33,y:39,d:1},{x:46,y:38,d:7},{x:2,y:43,d:9}],
+[{x:27,y:50,d:3},{x:4,y:27,d:9},{x:11,y:24,d:5},{x:14,y:7,d:1},{x:2,y:22,d:2},{x:6,y:19,d:5},{x:45,y:19,d:3},{x:2,y:18,d:6},{x:49,y:19,d:4},{x:27,y:48,d:3},{x:5,y:28,d:2},{x:24,y:49,d:2},{x:42,y:23,d:2},{x:44,y:9,d:5},{x:9,y:4,d:2},{x:33,y:47,d:9},{x:26,y:18,d:6},{x:46,y:12,d:8},{x:20,y:50,d:7},{x:8,y:38,d:7},{x:8,y:37,d:7},{x:0,y:22,d:8},{x:35,y:15,d:9},{x:13,y:42,d:1},{x:5,y:9,d:6},{x:37,y:11,d:5},{x:36,y:21,d:1},{x:41,y:14,d:6},{x:21,y:39,d:5},{x:12,y:40,d:2},{x:17,y:0,d:1},{x:38,y:12,d:7},{x:38,y:45,d:7},{x:11,y:13,d:1},{x:35,y:12,d:5},{x:11,y:26,d:1},{x:50,y:20,d:9},{x:3,y:43,d:5},{x:22,y:38,d:4},{x:12,y:6,d:5},{x:13,y:42,d:5},{x:15,y:6,d:6},{x:7,y:25,d:5},{x:37,y:40,d:1},{x:36,y:1,d:1},{x:29,y:48,d:8},{x:2,y:8,d:9},{x:16,y:32,d:6},{x:21,y:16,d:6},{x:43,y:28,d:8},{x:32,y:16,d:4},{x:21,y:5,d:3},{x:47,y:3,d:6},{x:27,y:28,d:1},{x:42,y:46,d:4},{x:9,y:12,d:7},{x:0,y:38,d:8},{x:42,y:22,d:1},{x:47,y:38,d:9},{x:30,y:5,d:9},{x:37,y:8,d:7},{x:5,y:44,d:1},{x:50,y:9,d:6},{x:12,y:6,d:7},{x:28,y:46,d:8},{x:41,y:14,d:4},{x:38,y:31,d:8},{x:20,y:32,d:8},{x:19,y:47,d:1},{x:15,y:49,d:8},{x:43,y:30,d:7},{x:47,y:0,d:5},{x:23,y:19,d:2},{x:34,y:17,d:3},{x:13,y:49,d:2},{x:26,y:19,d:5},{x:8,y:6,d:4},{x:29,y:7,d:9},{x:13,y:35,d:9},{x:10,y:14,d:1},{x:36,y:40,d:6},{x:38,y:29,d:9},{x:1,y:22,d:4},{x:31,y:32,d:6},{x:15,y:7,d:5},{x:50,y:40,d:3},{x:42,y:29,d:4},{x:44,y:31,d:3},{x:36,y:37,d:5},{x:1,y:28,d:1},{x:18,y:32,d:8},{x:44,y:39,d:6},{x:16,y:15,d:2},{x:22,y:7,d:7},{x:15,y:34,d:6},{x:33,y:36,d:7},{x:27,y:46,d:2},{x:20,y:8,d:7},{x:30,y:29,d:6},{x:2,y:17,d:3}],
+[{x:0,y:24,d:8},{x:27,y:46,d:2},{x:48,y:33,d:4},{x:41,y:5,d:1},{x:39,y:34,d:4},{x:42,y:48,d:8},{x:2,y:49,d:4},{x:8,y:46,d:9},{x:28,y:3,d:1},{x:22,y:11,d:9},{x:5,y:7,d:3},{x:11,y:18,d:3},{x:14,y:31,d:1},{x:25,y:19,d:2},{x:21,y:39,d:6},{x:9,y:49,d:7},{x:10,y:47,d:2},{x:12,y:33,d:4},{x:25,y:11,d:3},{x:19,y:3,d:3},{x:28,y:24,d:3},{x:41,y:2,d:6},{x:12,y:22,d:6},{x:35,y:39,d:2},{x:47,y:11,d:7},{x:9,y:33,d:9},{x:44,y:29,d:5},{x:16,y:19,d:6},{x:39,y:6,d:5},{x:10,y:3,d:2},{x:31,y:11,d:2},{x:42,y:32,d:5},{x:29,y:21,d:2},{x:19,y:18,d:7},{x:36,y:14,d:1},{x:38,y:23,d:5},{x:31,y:43,d:8},{x:50,y:50,d:8},{x:13,y:43,d:5},{x:22,y:35,d:6},{x:42,y:37,d:8},{x:4,y:31,d:9},{x:47,y:26,d:2},{x:39,y:13,d:5},{x:25,y:25,d:6},{x:39,y:17,d:1},{x:37,y:2,d:9},{x:20,y:16,d:8},{x:27,y:4,d:7},{x:42,y:28,d:7},{x:37,y:5,d:4},{x:4,y:37,d:6},{x:16,y:27,d:9},{x:23,y:50,d:2},{x:18,y:30,d:2},{x:7,y:14,d:9},{x:2,y:11,d:7},{x:42,y:46,d:3},{x:8,y:31,d:9},{x:16,y:48,d:8},{x:11,y:50,d:5},{x:47,y:20,d:8},{x:28,y:41,d:7},{x:22,y:7,d:1},{x:31,y:14,d:4},{x:29,y:11,d:8},{x:7,y:20,d:7},{x:20,y:9,d:5},{x:3,y:14,d:4},{x:45,y:9,d:3},{x:48,y:3,d:3},{x:1,y:10,d:4},{x:41,y:48,d:1},{x:33,y:43,d:3},{x:47,y:14,d:6},{x:21,y:50,d:8},{x:0,y:24,d:9},{x:1,y:24,d:3},{x:15,y:46,d:8},{x:11,y:32,d:2},{x:36,y:49,d:9},{x:9,y:43,d:4},{x:12,y:28,d:3},{x:37,y:28,d:4},{x:45,y:39,d:5},{x:11,y:45,d:1},{x:22,y:36,d:1},{x:48,y:10,d:5},{x:49,y:10,d:2},{x:16,y:2,d:1},{x:33,y:24,d:7},{x:45,y:42,d:6},{x:26,y:29,d:3},{x:15,y:28,d:4},{x:42,y:32,d:4},{x:35,y:49,d:8},{x:29,y:38,d:1},{x:28,y:8,d:9},{x:19,y:27,d:6},{x:50,y:12,d:5}]
+];
+
+var FC = ['#3b82f6','#10b981','#f59e0b','#ec4899'];
+var FN = ['F1','F2','F3'];
+var G  = 51;
+
+var si   = 0;
+var nf   = 1;
+var obj  = 'wdist';
+var facs = [];
+var caps = [];
+var best = Infinity;
+var drag = -1;
+var sel  = 0;
+var CELL = 10;
+
+var canvas = document.getElementById('gc');
+var ctx    = canvas.getContext('2d');
+
+function pts() { return SCENARIOS[si]; }
+
+function edist(ax,ay,bx,by) {
+  var dx = ax-bx, dy = ay-by;
+  return Math.sqrt(dx*dx + dy*dy);
+}
+
+function doAssign(fs, cs) {
+  var P = pts();
+  var hasCap = false;
+  for (var k=0;k<cs.length;k++) if(cs[k]>0){hasCap=true;break;}
+
+  if (!hasCap) {
+    return P.map(function(p) {
+      var bj=0, bd=1e18;
+      for (var j=0;j<fs.length;j++) {
+        var d=edist(fs[j].x,fs[j].y,p.x,p.y);
+        if(d<bd){bd=d;bj=j;}
+      }
+      return bj;
+    });
+  }
+
+  var rem = cs.map(function(c){return c>0?c:1e9;});
+  var asgn = [];
+  for(var i=0;i<P.length;i++) asgn.push(-1);
+  var order = [];
+  for(var i2=0;i2<P.length;i2++) order.push(i2);
+  order.sort(function(a,b){
+    var da=1e18,db=1e18;
+    for(var j=0;j<fs.length;j++){
+      da=Math.min(da,edist(fs[j].x,fs[j].y,P[a].x,P[a].y));
+      db=Math.min(db,edist(fs[j].x,fs[j].y,P[b].x,P[b].y));
+    }
+    return da-db;
+  });
+  for(var ii=0;ii<order.length;ii++){
+    var i3=order[ii];
+    var bj2=-1,bd2=1e18;
+    for(var j2=0;j2<fs.length;j2++){
+      if(rem[j2]>=P[i3].d){
+        var d2=edist(fs[j2].x,fs[j2].y,P[i3].x,P[i3].y);
+        if(d2<bd2){bd2=d2;bj2=j2;}
+      }
+    }
+    if(bj2>=0){asgn[i3]=bj2;rem[bj2]-=P[i3].d;}
+  }
+  return asgn;
+}
+
+function calcScore(fs, cs, ob) {
+  var P = pts();
+  var asgn = doAssign(fs, cs);
+  var val = 0;
+  if(ob==='wdist'){
+    for(var i=0;i<P.length;i++){
+      if(asgn[i]<0) continue;
+      val += P[i].d * edist(fs[asgn[i]].x,fs[asgn[i]].y,P[i].x,P[i].y);
+    }
+  } else {
+    for(var i2=0;i2<P.length;i2++){
+      if(asgn[i2]<0) continue;
+      var wd = P[i2].d * edist(fs[asgn[i2]].x,fs[asgn[i2]].y,P[i2].x,P[i2].y);
+      if(wd>val) val=wd;
+    }
+  }
+  return {val:val, asgn:asgn};
+}
+
+function weiszfeld(pts2, wts) {
+  var tw=0,cx=0,cy=0;
+  for(var i=0;i<pts2.length;i++){tw+=wts[i];cx+=pts2[i].x*wts[i];cy+=pts2[i].y*wts[i];}
+  cx/=tw; cy/=tw;
+  for(var it=0;it<200;it++){
+    var wx=0,wy=0,sw=0;
+    for(var i2=0;i2<pts2.length;i2++){
+      var d=edist(cx,cy,pts2[i2].x,pts2[i2].y)||0.001;
+      var w=wts[i2]/d;
+      wx+=pts2[i2].x*w; wy+=pts2[i2].y*w; sw+=w;
+    }
+    cx=wx/sw; cy=wy/sw;
+  }
+  return {x:Math.max(0,Math.min(50,Math.round(cx))), y:Math.max(0,Math.min(50,Math.round(cy)))};
+}
+
+function optimise() {
+  var P = pts();
+  var bestFacs = null, bestVal = 1e18;
+  for(var trial=0;trial<40;trial++){
+    var shuf = P.slice().sort(function(){return Math.random()-.5;});
+    var fs = shuf.slice(0,nf).map(function(p){return {x:p.x,y:p.y};});
+    for(var it=0;it<60;it++){
+      var asgn = doAssign(fs, caps);
+      var newFs = [];
+      for(var j=0;j<fs.length;j++){
+        var grp=[],wts=[];
+        for(var i=0;i<P.length;i++){
+          if(asgn[i]===j){grp.push(P[i]);wts.push(P[i].d);}
+        }
+        if(!grp.length){
+          newFs.push({x:Math.floor(Math.random()*51),y:Math.floor(Math.random()*51)});
+          continue;
+        }
+        if(obj==='wdist'){
+          newFs.push(weiszfeld(grp,wts));
+        } else {
+          var best2={x:fs[j].x,y:fs[j].y};
+          var bestS=calcScore(fs,caps,'minimax').val;
+          for(var dx=-3;dx<=3;dx++){for(var dy=-3;dy<=3;dy++){
+            var c={x:Math.max(0,Math.min(50,fs[j].x+dx)),y:Math.max(0,Math.min(50,fs[j].y+dy))};
+            var tf=fs.slice(); tf[j]=c;
+            var s=calcScore(tf,caps,'minimax').val;
+            if(s<bestS){bestS=s;best2=c;}
+          }}
+          newFs.push(best2);
+        }
+      }
+      fs=newFs;
+    }
+    var s=calcScore(fs,caps,obj).val;
+    if(s<bestVal){bestVal=s;bestFacs=fs.map(function(f){return{x:f.x,y:f.y};});}
+  }
+  return bestFacs;
+}
+
+function draw() {
+  var r = calcScore(facs, caps, obj);
+  var asgn = r.asgn;
+  var val  = r.val;
+  var P    = pts();
+
+  canvas.width  = canvas.width; // clear
+  ctx.fillStyle = '#0d1117';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // grid lines
+  ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+  ctx.lineWidth = 0.5;
+  for(var i=0;i<=G;i++){
+    ctx.beginPath(); ctx.moveTo(i*CELL,0); ctx.lineTo(i*CELL,G*CELL); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0,i*CELL); ctx.lineTo(G*CELL,i*CELL); ctx.stroke();
+  }
+
+  // lines from demand points to facility
+  for(var i2=0;i2<P.length;i2++){
+    if(asgn[i2]<0) continue;
+    var p=P[i2], f=facs[asgn[i2]];
+    ctx.beginPath();
+    ctx.moveTo(p.x*CELL+CELL/2, p.y*CELL+CELL/2);
+    ctx.lineTo(f.x*CELL+CELL/2, f.y*CELL+CELL/2);
+    ctx.strokeStyle = FC[asgn[i2]]+'28';
+    ctx.lineWidth=1;
+    ctx.stroke();
+  }
+
+  // demand points
+  for(var i3=0;i3<P.length;i3++){
+    var p2=P[i3];
+    var cx=p2.x*CELL+CELL/2, cy=p2.y*CELL+CELL/2;
+    var rad=3+p2.d*0.45;
+    ctx.beginPath(); ctx.arc(cx,cy,rad,0,Math.PI*2);
+    if(asgn[i3]<0){
+      ctx.fillStyle='#374151'; ctx.strokeStyle='#6b7280';
+    } else {
+      ctx.fillStyle = p2.d<=3?'rgba(6,95,70,.8)':p2.d<=6?'rgba(120,53,15,.8)':'rgba(127,29,29,.8)';
+      ctx.strokeStyle = FC[asgn[i3]];
+    }
+    ctx.lineWidth=1.2; ctx.fill(); ctx.stroke();
+    ctx.fillStyle='#fff';
+    ctx.font='600 '+(Math.max(6,Math.round(CELL*0.42)))+'px system-ui';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(p2.d, cx, cy);
+  }
+
+  // facility markers
+  for(var j=0;j<facs.length;j++){
+    var f2=facs[j];
+    var fcx=f2.x*CELL+CELL/2, fcy=f2.y*CELL+CELL/2;
+    var fr=CELL*0.62;
+    if(j===sel){
+      ctx.beginPath(); ctx.arc(fcx,fcy,fr+5,0,Math.PI*2);
+      ctx.fillStyle=FC[j]+'40'; ctx.fill();
+    }
+    ctx.beginPath(); ctx.arc(fcx,fcy,fr,0,Math.PI*2);
+    ctx.fillStyle=FC[j]; ctx.fill();
+    ctx.strokeStyle='#fff'; ctx.lineWidth=j===sel?2.5:1.5; ctx.stroke();
+    ctx.fillStyle='#fff';
+    ctx.font='700 '+(Math.max(9,Math.round(CELL*0.52)))+'px system-ui';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(FN[j], fcx, fcy);
+  }
+
+  // update sidebar scores
+  document.getElementById('scoreVal').textContent = val.toFixed(1);
+  var unserved=0;
+  for(var k=0;k<asgn.length;k++) if(asgn[k]<0) unserved++;
+  document.getElementById('scoreNote').textContent =
+    (obj==='wdist'?'Total weighted distance':'Max weighted distance') +
+    (unserved>0?' · '+unserved+' unserved pts':'');
+  document.getElementById('capWarn').style.display = unserved>0?'block':'none';
+  if(val<best){ best=val; document.getElementById('bestVal').textContent=val.toFixed(1); }
+
+  // facility list
+  var el=document.getElementById('facList');
+  el.innerHTML='';
+  for(var jj=0;jj<facs.length;jj++){
+    (function(j2){
+      var f3=facs[j2];
+      var grp=[];
+      for(var ii=0;ii<P.length;ii++) if(asgn[ii]===j2) grp.push(P[ii]);
+      var cost=0;
+      if(obj==='wdist'){
+        for(var ii2=0;ii2<grp.length;ii2++) cost+=grp[ii2].d*edist(f3.x,f3.y,grp[ii2].x,grp[ii2].y);
+      } else {
+        for(var ii3=0;ii3<grp.length;ii3++) cost=Math.max(cost,grp[ii3].d*edist(f3.x,f3.y,grp[ii3].x,grp[ii3].y));
+      }
+      var div=document.createElement('div');
+      div.className='fac-item';
+      div.style.borderColor=j2===sel?FC[j2]:'#374151';
+      div.innerHTML='<div class="fac-dot" style="background:'+FC[j2]+'"></div>'+
+        '<div><div class="fac-name" style="color:'+FC[j2]+'">'+FN[j2]+' ('+f3.x+', '+f3.y+')</div>'+
+        '<div class="fac-sub">'+grp.length+' pts &middot; cost '+cost.toFixed(1)+'</div></div>';
+      div.onclick=function(){sel=j2;draw();};
+      el.appendChild(div);
+    })(jj);
+  }
+}
+
+function resize() {
+  var area=document.querySelector('.canvas-area');
+  var sz=Math.floor(Math.min(area.clientWidth-24,area.clientHeight-24)/G);
+  CELL=Math.max(6,sz);
+  canvas.width=CELL*G;
+  canvas.height=CELL*G;
+  draw();
+}
+
+function toGrid(e) {
+  var r=canvas.getBoundingClientRect();
+  var sx=canvas.width/r.width, sy=canvas.height/r.height;
+  var mx=(e.clientX-r.left)*sx, my=(e.clientY-r.top)*sy;
+  return {gx:Math.max(0,Math.min(50,Math.floor(mx/CELL))),gy:Math.max(0,Math.min(50,Math.floor(my/CELL)))};
+}
+
+canvas.addEventListener('mousedown',function(e){
+  var g=toGrid(e);
+  for(var j=0;j<facs.length;j++){
+    if(Math.abs(facs[j].x-g.gx)<=1&&Math.abs(facs[j].y-g.gy)<=1){
+      drag=j;sel=j;draw();return;
+    }
+  }
+  facs[sel]={x:g.gx,y:g.gy};draw();
+});
+canvas.addEventListener('mousemove',function(e){
+  if(drag<0)return;
+  var g=toGrid(e);
+  facs[drag]={x:g.gx,y:g.gy};draw();
+});
+canvas.addEventListener('mouseup',function(){drag=-1;});
+canvas.addEventListener('mouseleave',function(){drag=-1;});
+canvas.addEventListener('touchstart',function(e){
+  e.preventDefault();
+  var g=toGrid(e.touches[0]);
+  for(var j=0;j<facs.length;j++){
+    if(Math.abs(facs[j].x-g.gx)<=2&&Math.abs(facs[j].y-g.gy)<=2){drag=j;sel=j;draw();return;}
+  }
+  facs[sel]={x:g.gx,y:g.gy};draw();
+},{passive:false});
+canvas.addEventListener('touchmove',function(e){
+  e.preventDefault();if(drag<0)return;
+  var g=toGrid(e.touches[0]);facs[drag]={x:g.gx,y:g.gy};draw();
+},{passive:false});
+canvas.addEventListener('touchend',function(){drag=-1;});
+
+function updateCapInputs(){
+  var el=document.getElementById('capInputs');
+  el.innerHTML='';
+  for(var j=0;j<nf;j++){
+    (function(jj){
+      var row=document.createElement('div');
+      row.className='cap-row';
+      var lbl=document.createElement('label');
+      lbl.textContent=FN[jj]; lbl.style.color=FC[jj];
+      var inp=document.createElement('input');
+      inp.type='number';inp.min=0;inp.value=caps[jj]||0;inp.placeholder='0=unlimited';
+      inp.addEventListener('input',function(){caps[jj]=parseInt(inp.value)||0;draw();});
+      row.appendChild(lbl);row.appendChild(inp);
+      el.appendChild(row);
+    })(j);
+  }
+}
+
+function resetState(){
+  var starts=[{x:13,y:25},{x:38,y:10},{x:38,y:40}];
+  facs=starts.slice(0,nf).map(function(p){return{x:p.x,y:p.y};});
+  caps=[];for(var j=0;j<nf;j++)caps.push(0);
+  sel=0;best=Infinity;
+  document.getElementById('bestVal').textContent='—';
+  updateCapInputs();
+  draw();
+}
+
+document.getElementById('selScenario').addEventListener('change',function(e){
+  si=parseInt(e.target.value);resetState();
+});
+document.getElementById('selFac').addEventListener('change',function(e){
+  nf=parseInt(e.target.value);resetState();
+});
+document.querySelectorAll('.obj-btn').forEach(function(btn){
+  btn.addEventListener('click',function(){
+    document.querySelectorAll('.obj-btn').forEach(function(b){b.classList.remove('active');});
+    btn.classList.add('active');
+    obj=btn.dataset.obj;
+    best=Infinity;document.getElementById('bestVal').textContent='—';
+    draw();
+  });
+});
+document.getElementById('btnOpt').addEventListener('click',function(){
+  var b=document.getElementById('btnOpt');
+  b.disabled=true;b.textContent='Working...';
+  setTimeout(function(){
+    facs=optimise();sel=0;draw();
+    b.disabled=false;b.textContent='\u26A1 Find Optimal';
+  },20);
+});
+document.getElementById('btnReset').addEventListener('click',resetState);
+window.addEventListener('resize',resize);
+
+resetState();
+resize();
+</script>
+</body>
+</html>
